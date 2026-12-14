@@ -1,0 +1,8 @@
+{
+  "name": "ضفاف الخليج ERP",
+  "description": "نظام تخطيط موارد المؤسسات العقارية لشركة ضفاف الخليج بتصميم Apple حديث وتجربة مستخدم سلسة مع صلاحيات الأدوار السبعة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

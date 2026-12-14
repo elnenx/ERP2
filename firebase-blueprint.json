@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user workspace profile and selected view role",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "preferredRole": {
+          "type": "string",
+          "enum": ["owner", "gm", "sales_manager", "sales_rep", "collector", "accountant", "auditor"]
+        },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "preferredRole", "theme", "createdAt", "updatedAt"]
+    },
+    "CustomerRecord": {
+      "title": "CustomerRecord",
+      "description": "CRM customer or lead record in Difaf Al-Khaleej ERP",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40, "pattern": "^cus-[0-9]{4}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 120 },
+        "stage": { "type": "string", "enum": ["lead", "qualified", "reserved", "contracted"] },
+        "source": { "type": "string", "maxLength": 60 },
+        "assignedRep": { "type": "string", "maxLength": 80 },
+        "projectId": { "type": "string", "maxLength": 40 },
+        "budget": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "phone", "stage", "source", "assignedRep", "budget", "createdAt", "updatedAt"]
+    },
+    "ReservationRecord": {
+      "title": "ReservationRecord",
+      "description": "Real estate unit reservation linked to a customer and unit",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40, "pattern": "^res-[0-9]{4}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "unitId": { "type": "string", "maxLength": 40 },
+        "projectId": { "type": "string", "maxLength": 40 },
+        "depositAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "converted", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "customerId", "customerName", "unitId", "projectId", "depositAmount", "status", "createdAt", "updatedAt"]
+    },
+    "ReceiptRecord": {
+      "title": "ReceiptRecord",
+      "description": "Payment collection receipt with standardized REC-2026-XXXXX display number",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40, "pattern": "^pay-[0-9]{5}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "maxLength": 40, "pattern": "^REC-[0-9]{4}-[0-9]{5}$" },
+        "customerId": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "unitId": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["تحويل بنكي", "شيك", "نقدي", "مدى / بطاقة"] },
+        "bankAccount": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["posted", "pending", "reversed"] },
+        "date": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "receiptNumber", "customerId", "customerName", "unitId", "amount", "method", "bankAccount", "status", "date", "createdAt", "updatedAt"]
+    },
+    "JournalEntryRecord": {
+      "title": "JournalEntryRecord",
+      "description": "Balanced double-entry accounting journal entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40, "pattern": "^je-[0-9]{4}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reference": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "debitAccount": { "type": "string", "maxLength": 100 },
+        "creditAccount": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["draft", "posted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "reference", "description", "debitAccount", "creditAccount", "amount", "date", "status", "createdAt", "updatedAt"]
+    },
+    "ActivityLogRecord": {
+      "title": "ActivityLogRecord",
+      "description": "Audit log entry for ERP mutations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40, "pattern": "^act-[0-9]{4,8}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actor": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 160 },
+        "entityRef": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "actor", "role", "action", "entityRef", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user ERP preferences and profile"
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRecord" },
+      "description": "CRM customer records scoped by ownerId"
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/ReservationRecord" },
+      "description": "Unit reservation records scoped by ownerId"
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/ReceiptRecord" },
+      "description": "Payment collection receipts scoped by ownerId"
+    },
+    "/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntryRecord" },
+      "description": "Accounting journal entries scoped by ownerId"
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLogRecord" },
+      "description": "Append-only ERP audit log entries scoped by ownerId"
+    }
+  }
+}

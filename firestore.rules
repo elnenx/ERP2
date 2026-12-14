@@ -1,0 +1,260 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'elnenxli1@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredRole', 'theme', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'preferredRole', 'theme', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.preferredRole is string && data.preferredRole in ['owner', 'gm', 'sales_manager', 'sales_rep', 'collector', 'accountant', 'auditor']
+        && data.theme is string && data.theme in ['light', 'dark']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'phone', 'stage', 'source', 'assignedRep', 'budget', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'phone', 'email', 'stage', 'source', 'assignedRep', 'projectId', 'budget', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() <= 40 && data.id.matches('^cus-[0-9]{4}$')
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 32
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && data.stage is string && data.stage in ['lead', 'qualified', 'reserved', 'contracted']
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 60
+        && data.assignedRep is string && data.assignedRep.size() >= 1 && data.assignedRep.size() <= 80
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 40))
+        && data.budget is number && data.budget >= 0 && data.budget <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'customerId', 'customerName', 'unitId', 'projectId', 'depositAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'customerId', 'customerName', 'unitId', 'projectId', 'depositAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() <= 40 && data.id.matches('^res-[0-9]{4}$')
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 40
+        && data.projectId is string && data.projectId.size() >= 1 && data.projectId.size() <= 40
+        && data.depositAmount is number && data.depositAmount >= 0 && data.depositAmount <= 1000000000
+        && data.status is string && data.status in ['pending', 'confirmed', 'converted', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'receiptNumber', 'customerId', 'customerName', 'unitId', 'amount', 'method', 'bankAccount', 'status', 'date', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'receiptNumber', 'customerId', 'customerName', 'unitId', 'amount', 'method', 'bankAccount', 'status', 'date', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() <= 40 && data.id.matches('^pay-[0-9]{5}$')
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.receiptNumber is string && data.receiptNumber.size() <= 40 && data.receiptNumber.matches('^REC-[0-9]{4}-[0-9]{5}$')
+        && data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 40
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.method is string && data.method in ['تحويل بنكي', 'شيك', 'نقدي', 'مدى / بطاقة']
+        && data.bankAccount is string && data.bankAccount.size() >= 1 && data.bankAccount.size() <= 100
+        && data.status is string && data.status in ['posted', 'pending', 'reversed']
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'reference', 'description', 'debitAccount', 'creditAccount', 'amount', 'date', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'reference', 'description', 'debitAccount', 'creditAccount', 'amount', 'date', 'status', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() <= 40 && data.id.matches('^je-[0-9]{4}$')
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.reference is string && data.reference.size() >= 2 && data.reference.size() <= 40
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 200
+        && data.debitAccount is string && data.debitAccount.size() >= 2 && data.debitAccount.size() <= 100
+        && data.creditAccount is string && data.creditAccount.size() >= 2 && data.creditAccount.size() <= 100
+        && data.debitAccount != data.creditAccount
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.status is string && data.status in ['draft', 'posted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'actor', 'role', 'action', 'entityRef', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'actor', 'role', 'action', 'entityRef', 'createdAt'])
+        && data.id is string && data.id.size() <= 40 && data.id.matches('^act-[0-9]{4,8}$')
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 80
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 40
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 160
+        && data.entityRef is string && data.entityRef.size() >= 1 && data.entityRef.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    // Users collection (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredRole', 'theme', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Customers collection
+    match /customers/{customerId} {
+      allow get: if isSignedIn() && isValidId(customerId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().id == customerId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'stage', 'source', 'assignedRep', 'projectId', 'budget', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(customerId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Reservations collection
+    match /reservations/{reservationId} {
+      allow get: if isSignedIn() && isValidId(reservationId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(reservationId)
+        && isValidReservation(incoming())
+        && incoming().id == reservationId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(reservationId)
+        && isValidReservation(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && !(existing().status in ['converted', 'cancelled']) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'depositAmount', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(reservationId);
+    }
+
+    // Receipts collection
+    match /receipts/{receiptId} {
+      allow get: if isSignedIn() && isValidId(receiptId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(receiptId)
+        && isValidReceipt(incoming())
+        && incoming().id == receiptId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(receiptId)
+        && isValidReceipt(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && existing().status != 'reversed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(receiptId);
+    }
+
+    // Journal entries collection
+    match /journalEntries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(entryId)
+        && isValidJournalEntry(incoming())
+        && incoming().id == entryId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(entryId)
+        && isValidJournalEntry(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && existing().status != 'posted' && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'debitAccount', 'creditAccount', 'amount', 'status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // Activity logs collection (append-only for users)
+    match /activityLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().id == logId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // Admin registry (read-only by admins)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, write: if false;
+    }
+  }
+}
