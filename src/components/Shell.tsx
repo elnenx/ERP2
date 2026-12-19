@@ -86,8 +86,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
         setNotifMenuOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRoleMenuOpen(false);
+        setNotifMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onOutsideClick);
-    return () => document.removeEventListener('mousedown', onOutsideClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onOutsideClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -383,7 +393,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <div className="relative" ref={notifMenuRef}>
               <button
                 type="button"
-                onClick={() => setNotifMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  setRoleMenuOpen(false);
+                  setNotifMenuOpen((prev) => !prev);
+                }}
                 aria-haspopup="dialog"
                 aria-expanded={notifMenuOpen}
                 aria-label="الإشعارات ومعلومات النظام"
@@ -399,7 +412,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <div
                   role="dialog"
                   aria-label="الإشعارات ومعلومات النظام"
-                  className="absolute left-0 mt-2 w-80 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] shadow-xl overflow-hidden z-50"
+                  className="fixed inset-x-3 top-16 sm:inset-auto sm:top-full sm:absolute sm:left-0 sm:mt-2 sm:w-80 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] shadow-xl overflow-hidden z-50"
                 >
                   <div className="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
@@ -473,7 +486,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <div className="relative" ref={roleMenuRef}>
               <button
                 type="button"
-                onClick={() => setRoleMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  setNotifMenuOpen(false);
+                  setRoleMenuOpen((prev) => !prev);
+                }}
                 aria-haspopup="menu"
                 aria-expanded={roleMenuOpen}
                 aria-label={`تبديل الدور الوظيفي — الدور الحالي: ${roleDef.name}`}
@@ -487,7 +503,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <div
                   role="menu"
                   aria-label="اختيار الدور الوظيفي"
-                  className="absolute left-0 mt-2 w-72 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] shadow-xl py-2 z-50"
+                  className="fixed inset-x-3 top-16 sm:inset-auto sm:top-full sm:absolute sm:left-0 sm:mt-2 sm:w-72 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] shadow-xl py-2 z-50"
                 >
                   <div className="px-3.5 py-2 border-b border-black/[0.05] dark:border-white/[0.08]">
                     <div className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
@@ -543,8 +559,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 flex flex-col">
           <div className="flex-1">{children}</div>
 
-          <footer className="mt-10 pt-5 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
-            <div className="flex items-center gap-2">
+          <footer className="mt-10 pt-5 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6E6E73] dark:text-[#98989D] text-center sm:text-right">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
               <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">{brandName}</span>
               <span aria-hidden="true">·</span>
               <span>{BRANDING.tagline}</span>
