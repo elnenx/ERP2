@@ -44,14 +44,14 @@ import { canRoleAccessPath } from './utils/erpLogic';
 import { EmptyState } from './components/ui/ApplePrimitives';
 
 function RouteOutlet() {
-  const { pathname, role, navigate } = useErp();
+  const { pathname, role, navigate, businessSettings } = useErp();
 
   if (!canRoleAccessPath(role, pathname)) {
     return (
       <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] p-8">
         <EmptyState
           title="الصفحة غير متاحة لدورك الوظيفي الحالي"
-          description="تم إخفاء هذا المسار وفق مصفوفة صلاحيات الأدوار السبعة لشركة ضفاف الخليج. يمكنك العودة إلى الرئيسية أو التبديل إلى دور آخر من القائمة العليا."
+          description={`تم إخفاء هذا المسار وفق مصفوفة صلاحيات الأدوار السبعة لنظام ${businessSettings.companyTradeName}. يمكنك العودة إلى الرئيسية أو التبديل إلى دور آخر من القائمة العليا.`}
           actionLabel="العودة إلى الرئيسية"
           onAction={() => navigate('/')}
         />

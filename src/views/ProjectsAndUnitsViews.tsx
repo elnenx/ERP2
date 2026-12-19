@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Building2, KeyRound, MapPin } from 'lucide-react';
+import { ArrowRight, Ban, Building2, CheckCircle2, FilePlus2, KeyRound, MapPin } from 'lucide-react';
 import { useErp } from '../context/ErpContext';
 import {
+  computeMaintenanceDeposit,
+  computeUnitProfitability,
   formatCompactCurrency,
   formatCurrency,
   getDashboardPermissions,
+  hasPermission,
 } from '../utils/erpLogic';
 import {
   AppleSection,
@@ -19,38 +22,36 @@ import {
 } from '../components/ui/ApplePrimitives';
 import { Unit, UnitStatus } from '../types/erp';
 
-const UNIT_STATUS_META: Record<UnitStatus, { label: string; tone: 'positive' | 'warning' | 'accent' }> = {
+const UNIT_STATUS_META: Record<UnitStatus, { label: string; tone: 'positive' | 'warning' | 'accent' | 'neutral' }> = {
   available: { label: 'متاحة', tone: 'positive' },
   reserved: { label: 'محجوزة', tone: 'warning' },
   sold: { label: 'مباعة', tone: 'accent' },
+  blocked: { label: 'موقوفة', tone: 'neutral' },
 };
 
 export function ProjectsListView() {
-  const { projects, navigate } = useErp();
+  const { projects, businessSettings, navigate } = useErp();
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="المشروعات العقارية"
-        subtitle="محفظة التطوير العقاري لشركة ضفاف الخليج — الإنجاز والمبيعات والإيرادات"
+        subtitle={`محفظة التطوير العقاري لشركة ${businessSettings.companyTradeName} — الإنجاز والمبيعات والإيرادات`}
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {projects.map((p) => {
-          const soldPct = Math.round((p.soldUnits / p.totalUnits) * 100);
+          const soldPct = p.totalUnits > 0 ? Math.round((p.soldUnits / p.totalUnits) * 100) : 0;
           return (
             <div
               key={p.id}
               className="bg-white dark:bg-[#1C1C1E] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] overflow-hidden flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5"
             >
-              {/* Clean architectural header graphic (SVG) */}
               <div className="p-5 border-b border-black/[0.05] dark:border-white/[0.07]">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-mono-num text-[#86868B]">{p.id} · {p.type}</div>
-                    <h2 className="mt-1 text-base font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                      {p.name}
-                    </h2>
+                    <h2 className="mt-1 text-base font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">{p.name}</h2>
                     <div className="mt-1 text-xs text-[#6E6E73] dark:text-[#98989D] flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{p.city} — {p.district}</span>
@@ -82,9 +83,7 @@ export function ProjectsListView() {
                     {formatCompactCurrency(p.projectedRevenue)}
                   </span>
                 </div>
-                <SecondaryButton onClick={() => navigate(`/projects/${p.id}`)}>
-                  تفاصيل المشروع
-                </SecondaryButton>
+                <SecondaryButton onClick={() => navigate(`/projects/${p.id}`)}>تفاصيل المشروع</SecondaryButton>
               </div>
             </div>
           );
@@ -114,11 +113,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
       <PageHeader
         title={project.name}
         subtitle={`${project.id} · ${project.city} — ${project.district} · ${project.type} · التسليم ${project.deliveryQuarter}`}
-        actions={
-          <PrimaryButton onClick={() => navigate('/unit-map')}>
-            فتح مخطط الوحدات
-          </PrimaryButton>
-        }
+        actions={<PrimaryButton onClick={() => navigate('/unit-map')}>فتح مخطط الوحدات</PrimaryButton>}
       />
 
       <MetricStrip
@@ -141,7 +136,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
                 <div key={b.id} className="px-5 py-3.5 flex items-center justify-between">
                   <div>
                     <div className="text-sm font-semibold">{b.name}</div>
-                    <div className="text-xs text-[#6E6E73]">{b.floors} طوابق · {b.unitsCount} وحدة</div>
+                    <div className="text-xs text-[#6E6E73]">{b.floors} طوابق · {b.soldCount}/{b.unitsCount} مباعة</div>
                   </div>
                   <StatusText label={b.status} tone="accent" />
                 </div>
@@ -226,17 +221,18 @@ export function BuildingsView() {
 }
 
 export function UnitsListView() {
-  const { units, searchParams, navigate, role, openModalWithContext } = useErp();
+  const { units, searchParams, navigate, role, openModalWithContext, toggleBlockUnit } = useErp();
   const perms = getDashboardPermissions(role);
+  const canEditUnits = hasPermission(role, 'units', 'edit');
   const queryStatus = searchParams.get('status') as 'all' | UnitStatus | null;
 
   const [statusFilter, setStatusFilter] = useState<'all' | UnitStatus>(
-    queryStatus && ['available', 'reserved', 'sold'].includes(queryStatus) ? queryStatus : 'all'
+    queryStatus && ['available', 'reserved', 'sold', 'blocked'].includes(queryStatus) ? queryStatus : 'all'
   );
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    if (queryStatus && ['available', 'reserved', 'sold'].includes(queryStatus)) {
+    if (queryStatus && ['available', 'reserved', 'sold', 'blocked'].includes(queryStatus)) {
       setStatusFilter(queryStatus);
     }
   }, [queryStatus]);
@@ -254,12 +250,8 @@ export function UnitsListView() {
     <div className="space-y-6">
       <PageHeader
         title="الوحدات العقارية"
-        subtitle="دليل المخزون التفصيلي حسب المشروع والمساحة والسعر وحالة البيع"
-        actions={
-          <SecondaryButton onClick={() => navigate('/unit-map')}>
-            عرض مخطط الوحدات
-          </SecondaryButton>
-        }
+        subtitle="دليل المخزون التفصيلي حسب المشروع والمساحة والسعر وحالة البيع (متاحة · محجوزة · مباعة · موقوفة)"
+        actions={<SecondaryButton onClick={() => navigate('/unit-map')}>عرض مخطط الوحدات</SecondaryButton>}
       />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -273,6 +265,7 @@ export function UnitsListView() {
             { value: 'available', label: 'متاحة', count: units.filter((u) => u.status === 'available').length },
             { value: 'reserved', label: 'محجوزة', count: units.filter((u) => u.status === 'reserved').length },
             { value: 'sold', label: 'مباعة', count: units.filter((u) => u.status === 'sold').length },
+            { value: 'blocked', label: 'موقوفة', count: units.filter((u) => u.status === 'blocked').length },
           ]}
         />
       </div>
@@ -310,32 +303,36 @@ export function UnitsListView() {
                         <span className="text-[11px] font-mono-num text-[#86868B]">{u.id} · الطابق {u.floor}</span>
                       </td>
                       <td className="py-3.5 px-4 text-xs">{u.projectName}</td>
-                      <td className="py-3.5 px-4 text-xs text-[#6E6E73] dark:text-[#98989D]">
-                        {u.type} · {u.view}
-                      </td>
+                      <td className="py-3.5 px-4 text-xs text-[#6E6E73] dark:text-[#98989D]">{u.type} · {u.view}</td>
                       <td className="py-3.5 px-4 font-mono-num text-xs">{u.areaSqm} م²</td>
                       <td className="py-3.5 px-4 text-left font-mono-num font-semibold">{formatCurrency(u.price)}</td>
-                      <td className="py-3.5 px-4">
-                        <StatusText label={st.label} tone={st.tone} />
-                      </td>
-                      <td className="py-3.5 px-5 text-left">
-                        {u.status === 'available' && perms.showAddReservation ? (
+                      <td className="py-3.5 px-4"><StatusText label={st.label} tone={st.tone} /></td>
+                      <td className="py-3.5 px-5 text-left whitespace-nowrap space-x-2 space-x-reverse">
+                        {u.status === 'available' && perms.showAddReservation && (
                           <button
                             type="button"
                             onClick={() => openModalWithContext('add_reservation', { unitId: u.id })}
-                            className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline"
+                            className="text-xs font-medium text-[#0071E3] hover:underline"
                           >
                             حجز
                           </button>
-                        ) : (
+                        )}
+                        {(u.status === 'available' || u.status === 'blocked') && canEditUnits && (
                           <button
                             type="button"
-                            onClick={() => navigate(`/units/${u.id}`)}
+                            onClick={() => toggleBlockUnit(u.id)}
                             className="text-xs text-[#6E6E73] hover:text-[#1D1D1F] dark:hover:text-white"
                           >
-                            عرض
+                            {u.status === 'blocked' ? 'إتاحة' : 'إيقاف'}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/units/${u.id}`)}
+                          className="text-xs text-[#6E6E73] hover:text-[#0071E3]"
+                        >
+                          عرض
+                        </button>
                       </td>
                     </tr>
                   );
@@ -350,12 +347,41 @@ export function UnitsListView() {
 }
 
 export function UnitDetailView({ unitId }: { unitId: string }) {
-  const { units, customers, navigate, role, openModalWithContext } = useErp();
+  const {
+    units,
+    customers,
+    contracts,
+    reservations,
+    businessSettings,
+    navigate,
+    role,
+    openModalWithContext,
+    toggleBlockUnit,
+  } = useErp();
+
   const perms = getDashboardPermissions(role);
+  const canEdit = hasPermission(role, 'units', 'edit');
+  const canContract = hasPermission(role, 'contracts', 'create');
+
   const unit = units.find((u) => u.id === unitId) || units[0];
   const linkedCustomer = unit.customerId ? customers.find((c) => c.id === unit.customerId) : null;
-  const margin = unit.price - unit.cost;
-  const marginPct = ((margin / unit.price) * 100).toFixed(1);
+  const linkedContract = contracts.find((c) => c.unitId === unit.id && c.status !== 'cancelled');
+  const linkedReservation = reservations.find((r) => r.unitId === unit.id && r.status !== 'cancelled');
+  const maintenanceDeposit = computeMaintenanceDeposit(unit.price, businessSettings.maintenanceDepositPct);
+  const profitability = computeUnitProfitability(unit);
+  const history = unit.statusHistory || [];
+
+  const similarUnits = useMemo(
+    () =>
+      units
+        .filter((u) => u.id !== unit.id && u.status === 'available' && (u.projectId === unit.projectId || u.type === unit.type))
+        .slice(0, 3),
+    [unit.id, unit.projectId, unit.type, units]
+  );
+
+  // Payment plan preview (20% down payment + 24 quarterly or 36 monthly)
+  const down20 = Math.round(unit.price * 0.2);
+  const quarterlyInstallment = Math.round((unit.price - down20) / 16);
 
   return (
     <div className="space-y-6">
@@ -372,74 +398,156 @@ export function UnitDetailView({ unitId }: { unitId: string }) {
         title={`وحدة ${unit.code} — ${unit.projectName}`}
         subtitle={`${unit.id} · ${unit.type} · الطابق ${unit.floor} · ${unit.view}`}
         actions={
-          unit.status === 'available' && perms.showAddReservation ? (
-            <PrimaryButton
-              icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
-              onClick={() => openModalWithContext('add_reservation', { unitId: unit.id })}
-            >
-              حجز الوحدة الآن
-            </PrimaryButton>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {unit.status === 'available' && perms.showAddReservation && (
+              <PrimaryButton
+                icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
+                onClick={() => openModalWithContext('add_reservation', { unitId: unit.id })}
+              >
+                حجز الوحدة
+              </PrimaryButton>
+            )}
+            {(unit.status === 'available' || unit.status === 'reserved') && canContract && (
+              <SecondaryButton
+                icon={<FilePlus2 className="w-4 h-4" aria-hidden="true" />}
+                onClick={() => openModalWithContext('add_contract', { unitId: unit.id, customerId: unit.customerId })}
+              >
+                إنشاء عقد بيع
+              </SecondaryButton>
+            )}
+            {(unit.status === 'available' || unit.status === 'blocked') && canEdit && (
+              <SecondaryButton
+                icon={unit.status === 'blocked' ? <CheckCircle2 className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
+                onClick={() => toggleBlockUnit(unit.id)}
+              >
+                {unit.status === 'blocked' ? 'إعادة إتاحة الوحدة' : 'إيقاف / حجب الوحدة'}
+              </SecondaryButton>
+            )}
+          </div>
         }
       />
 
       <MetricStrip
         columns={4}
         items={[
-          { label: 'سعر البيع المعتمد', value: formatCurrency(unit.price), tone: 'accent' },
-          { label: 'المساحة الإجمالية', value: `${unit.areaSqm} م²`, sublabel: `${formatCurrency(unit.price / unit.areaSqm)} / م²` },
-          { label: 'الحالة الحالية', value: UNIT_STATUS_META[unit.status].label, tone: UNIT_STATUS_META[unit.status].tone },
-          { label: 'هامش الربح المتوقع', value: `${marginPct}%`, sublabel: formatCurrency(margin), tone: 'positive' },
+          { label: 'سعر القائمة المعتمد', value: formatCurrency(unit.price), sublabel: `${formatCurrency(unit.price / unit.areaSqm)} / م²`, tone: 'accent' },
+          { label: `وديعة الصيانة (${businessSettings.maintenanceDepositPct}%)`, value: formatCurrency(maintenanceDeposit), sublabel: 'تُحصَّل عند الاستلام' },
+          { label: 'الحالة الحالية', value: UNIT_STATUS_META[unit.status].label, sublabel: unit.blockReason || `${unit.areaSqm} م² · طابق ${unit.floor}`, tone: UNIT_STATUS_META[unit.status].tone },
+          { label: 'صافي الربح المتوقع', value: `${profitability.netMarginPct}%`, sublabel: formatCurrency(profitability.netProfit), tone: 'positive' },
         ]}
       />
 
-      <AppleSection title="الارتباط التعاقدي والمواصفات">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
-          <div className="space-y-2.5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <AppleSection title="الارتباط التعاقدي والمواصفات">
+          <div className="space-y-2.5 text-sm">
             <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
-              <span className="text-[#6E6E73]">المبنى</span>
-              <span className="font-mono-num font-medium">مبنى {unit.buildingCode}</span>
+              <span className="text-[#6E6E73]">المبنى والطابق</span>
+              <span className="font-mono-num font-medium">مبنى {unit.buildingCode} · الطابق {unit.floor}</span>
             </div>
             <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
-              <span className="text-[#6E6E73]">الطابق</span>
-              <span className="font-mono-num font-medium">{unit.floor}</span>
+              <span className="text-[#6E6E73]">الإطلالة والمساحة</span>
+              <span className="font-medium">{unit.view} · {unit.areaSqm} م²</span>
             </div>
-            <div className="flex justify-between py-2">
-              <span className="text-[#6E6E73]">الإطلالة</span>
-              <span className="font-medium">{unit.view}</span>
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
             <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
               <span className="text-[#6E6E73]">العميل المرتبط</span>
               {linkedCustomer ? (
-                <button
-                  type="button"
-                  onClick={() => navigate(`/customers/${linkedCustomer.id}`)}
-                  className="font-semibold text-[#0071E3] dark:text-[#0A84FF] hover:underline"
-                >
+                <button type="button" onClick={() => navigate(`/customers/${linkedCustomer.id}`)} className="font-semibold text-[#0071E3] hover:underline">
                   {linkedCustomer.name}
                 </button>
               ) : (
-                <span className="text-[#86868B]">غير مرتبطة بعميل بعد</span>
+                <span className="text-[#86868B]">غير مرتبطة بعميل</span>
               )}
             </div>
-            <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
-              <span className="text-[#6E6E73]">تكلفة الإنشاء التقديرية</span>
-              <span className="font-mono-num font-medium">{formatCurrency(unit.cost)}</span>
-            </div>
             <div className="flex justify-between py-2">
-              <span className="text-[#6E6E73]">معرّف المشروع</span>
-              <button
-                type="button"
-                onClick={() => navigate(`/projects/${unit.projectId}`)}
-                className="font-mono-num text-[#0071E3] hover:underline"
-              >
-                {unit.projectId}
-              </button>
+              <span className="text-[#6E6E73]">العقد / الحجز</span>
+              {linkedContract ? (
+                <span className="font-mono-num font-semibold text-[#16A34A]">{linkedContract.contractNumber}</span>
+              ) : linkedReservation ? (
+                <span className="font-mono-num text-[#D97706]">حجز {linkedReservation.id}</span>
+              ) : (
+                <span className="text-[#86868B]">—</span>
+              )}
             </div>
           </div>
+        </AppleSection>
+
+        <AppleSection title="معاينة خطة السداد المقترحة">
+          <div className="space-y-2.5 text-sm">
+            <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
+              <span className="text-[#6E6E73]">مقدم التعاقد (20%)</span>
+              <span className="font-mono-num font-semibold">{formatCurrency(down20)}</span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
+              <span className="text-[#6E6E73]">المبلغ المقسّط (4 سنوات)</span>
+              <span className="font-mono-num">{formatCurrency(unit.price - down20)}</span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
+              <span className="text-[#6E6E73]">القسط الربع سنوي (×16)</span>
+              <span className="font-mono-num font-semibold text-[#0071E3]">{formatCurrency(quarterlyInstallment)}</span>
+            </div>
+            <div className="flex justify-between py-2">
+              <span className="text-[#6E6E73]">ضريبة التصرفات (5% RETT)</span>
+              <span className="font-mono-num">{formatCurrency(Math.round(unit.price * 0.05))}</span>
+            </div>
+          </div>
+        </AppleSection>
+
+        <AppleSection title="تفصيل ربحية الوحدة">
+          <div className="space-y-2.5 text-sm">
+            <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
+              <span className="text-[#6E6E73]">سعر القائمة</span>
+              <span className="font-mono-num font-semibold">{formatCurrency(profitability.listPrice)}</span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
+              <span className="text-[#6E6E73]">التكلفة الموزعة</span>
+              <span className="font-mono-num text-[#6E6E73]">({formatCurrency(profitability.allocatedCost)})</span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-black/[0.05] dark:border-white/[0.07]">
+              <span className="text-[#6E6E73]">عمولة وتسويق (2.7%)</span>
+              <span className="font-mono-num text-[#6E6E73]">({formatCurrency(profitability.salesCommission + profitability.marketingShare)})</span>
+            </div>
+            <div className="flex justify-between py-2 font-semibold">
+              <span>صافي الربح ({profitability.netMarginPct}%)</span>
+              <span className="font-mono-num text-[#16A34A]">{formatCurrency(profitability.netProfit)}</span>
+            </div>
+          </div>
+        </AppleSection>
+      </div>
+
+      {/* Similar available units */}
+      {similarUnits.length > 0 && (
+        <AppleSection title="وحدات مشابهة متاحة حالياً">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {similarUnits.map((su) => (
+              <button
+                key={su.id}
+                type="button"
+                onClick={() => navigate(`/units/${su.id}`)}
+                className="text-right p-4 rounded-xl border border-black/[0.06] dark:border-white/[0.08] hover:border-[#0071E3] transition-colors"
+              >
+                <div className="font-mono-num font-semibold text-sm">{su.code} — {su.type}</div>
+                <div className="text-xs text-[#6E6E73] mt-0.5">{su.projectName} · {su.areaSqm} م²</div>
+                <div className="font-mono-num font-semibold text-sm text-[#0071E3] mt-2">{formatCurrency(su.price)}</div>
+              </button>
+            ))}
+          </div>
+        </AppleSection>
+      )}
+
+      <AppleSection title={`سجل حالة الوحدة (${history.length})`} noPadding>
+        <div className="divide-y divide-black/[0.05] dark:divide-white/[0.07]">
+          {history.map((ev, idx) => (
+            <div key={`${ev.date}-${idx}`} className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div>
+                <div className="font-semibold">
+                  {ev.fromStatus ? `${UNIT_STATUS_META[ev.fromStatus].label} ← ` : ''}
+                  {UNIT_STATUS_META[ev.toStatus].label}
+                </div>
+                <div className="mt-0.5 text-[#6E6E73]">{ev.reason}</div>
+              </div>
+              <div className="text-left font-mono-num text-[#86868B]">{ev.date} {ev.ref ? `· ${ev.ref}` : ''}</div>
+            </div>
+          ))}
         </div>
       </AppleSection>
     </div>
@@ -469,21 +577,15 @@ export function UnitMapView() {
     const base =
       'p-3.5 rounded-xl border text-right transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]';
     const ring = isSelected ? 'ring-2 ring-[#0071E3] dark:ring-[#0A84FF] scale-[1.01]' : '';
-    if (status === 'available') {
-      return `${base} ${ring} bg-[#16A34A]/[0.08] border-[#16A34A]/30 hover:bg-[#16A34A]/[0.14] text-[#1D1D1F] dark:text-[#F5F5F7]`;
-    }
-    if (status === 'reserved') {
-      return `${base} ${ring} bg-[#D97706]/[0.09] border-[#D97706]/30 hover:bg-[#D97706]/[0.15] text-[#1D1D1F] dark:text-[#F5F5F7]`;
-    }
-    return `${base} ${ring} bg-black/[0.04] dark:bg-white/[0.06] border-black/[0.08] dark:border-white/[0.1] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-[#6E6E73] dark:text-[#98989D]`;
+    if (status === 'available') return `${base} ${ring} bg-[#16A34A]/[0.08] border-[#16A34A]/30 hover:bg-[#16A34A]/[0.14]`;
+    if (status === 'reserved') return `${base} ${ring} bg-[#D97706]/[0.09] border-[#D97706]/30 hover:bg-[#D97706]/[0.15]`;
+    if (status === 'blocked') return `${base} ${ring} bg-slate-200/50 dark:bg-white/[0.04] border-dashed border-slate-400/50 text-[#6E6E73]`;
+    return `${base} ${ring} bg-[#0071E3]/[0.07] dark:bg-[#0A84FF]/[0.1] border-[#0071E3]/25 hover:bg-[#0071E3]/[0.12]`;
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="مخطط الوحدات التفاعلي"
-        subtitle="عرض بصري فوري للطوابق وحالة الإتاحة مع معاينة فورية وحجز مباشر"
-      />
+      <PageHeader title="مخطط الوحدات التفاعلي" subtitle="عرض بصري فوري للطوابق وحالة الإتاحة مع معاينة فورية وحجز مباشر" />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <SegmentedControl
@@ -501,29 +603,22 @@ export function UnitMapView() {
           }))}
         />
 
-        <div className="flex items-center gap-4 text-xs">
-          <StatusText label="متاحة للبيع" tone="positive" />
-          <span className="text-[#86868B]" aria-hidden="true">·</span>
+        <div className="flex items-center gap-3 flex-wrap text-xs">
+          <StatusText label="متاحة" tone="positive" />
           <StatusText label="محجوزة" tone="warning" />
-          <span className="text-[#86868B]" aria-hidden="true">·</span>
-          <StatusText label="مباعة" tone="neutral" />
+          <StatusText label="مباعة" tone="accent" />
+          <StatusText label="موقوفة" tone="neutral" />
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <AppleSection
-          className="lg:col-span-8"
-          title={`توزيع طوابق مبنى ${selectedBuilding}`}
-          subtitle={buildingUnits[0]?.projectName}
-        >
+        <AppleSection className="lg:col-span-8" title={`توزيع طوابق مبنى ${selectedBuilding}`} subtitle={buildingUnits[0]?.projectName}>
           <div className="space-y-5">
             {floors.map((floor) => {
               const rowUnits = buildingUnits.filter((u) => u.floor === floor);
               return (
                 <div key={floor} className="space-y-2">
-                  <div className="text-xs font-medium text-[#6E6E73] dark:text-[#98989D]">
-                    الطابق {floor}
-                  </div>
+                  <div className="text-xs font-medium text-[#6E6E73]">الطابق {floor}</div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {rowUnits.map((u) => (
                       <button
@@ -536,12 +631,8 @@ export function UnitMapView() {
                           <span className="font-mono-num text-sm font-semibold">{u.code}</span>
                           <StatusText label={UNIT_STATUS_META[u.status].label} tone={UNIT_STATUS_META[u.status].tone} />
                         </div>
-                        <div className="mt-1.5 text-[11px] text-[#6E6E73] dark:text-[#98989D] truncate">
-                          {u.type} · {u.areaSqm} م²
-                        </div>
-                        <div className="mt-1 font-mono-num text-xs font-medium">
-                          {formatCompactCurrency(u.price)}
-                        </div>
+                        <div className="mt-1.5 text-[11px] text-[#6E6E73] truncate">{u.type} · {u.areaSqm} م²</div>
+                        <div className="mt-1 font-mono-num text-xs font-medium">{formatCompactCurrency(u.price)}</div>
                       </button>
                     ))}
                   </div>
@@ -551,28 +642,17 @@ export function UnitMapView() {
           </div>
         </AppleSection>
 
-        {/* Inspector Panel */}
-        <AppleSection
-          className="lg:col-span-4 lg:sticky lg:top-20"
-          title={selectedUnit ? `معاينة الوحدة ${selectedUnit.code}` : 'اختر وحدة للمعاينة'}
-          subtitle={selectedUnit?.id}
-        >
+        <AppleSection className="lg:col-span-4 lg:sticky lg:top-20" title={selectedUnit ? `معاينة الوحدة ${selectedUnit.code}` : 'اختر وحدة'}>
           {selectedUnit ? (
             <div className="space-y-4">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs text-[#6E6E73]">السعر</span>
-                <span className="font-mono-num text-xl font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                  {formatCurrency(selectedUnit.price)}
-                </span>
+                <span className="font-mono-num text-xl font-semibold">{formatCurrency(selectedUnit.price)}</span>
               </div>
-
               <div className="divide-y divide-black/[0.05] dark:divide-white/[0.07] text-xs">
                 <div className="py-2.5 flex justify-between">
                   <span className="text-[#6E6E73]">الحالة</span>
-                  <StatusText
-                    label={UNIT_STATUS_META[selectedUnit.status].label}
-                    tone={UNIT_STATUS_META[selectedUnit.status].tone}
-                  />
+                  <StatusText label={UNIT_STATUS_META[selectedUnit.status].label} tone={UNIT_STATUS_META[selectedUnit.status].tone} />
                 </div>
                 <div className="py-2.5 flex justify-between">
                   <span className="text-[#6E6E73]">المشروع</span>
@@ -587,19 +667,13 @@ export function UnitMapView() {
                   <span className="font-medium">{selectedUnit.view}</span>
                 </div>
               </div>
-
               <div className="pt-2 flex flex-col gap-2">
                 {selectedUnit.status === 'available' && perms.showAddReservation && (
-                  <PrimaryButton
-                    icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
-                    onClick={() => openModalWithContext('add_reservation', { unitId: selectedUnit.id })}
-                  >
+                  <PrimaryButton icon={<KeyRound className="w-4 h-4" />} onClick={() => openModalWithContext('add_reservation', { unitId: selectedUnit.id })}>
                     حجز هذه الوحدة
                   </PrimaryButton>
                 )}
-                <SecondaryButton onClick={() => navigate(`/units/${selectedUnit.id}`)}>
-                  فتح الملف الكامل للوحدة
-                </SecondaryButton>
+                <SecondaryButton onClick={() => navigate(`/units/${selectedUnit.id}`)}>فتح الملف الكامل للوحدة</SecondaryButton>
               </div>
             </div>
           ) : (

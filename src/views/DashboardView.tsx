@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -9,23 +9,23 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  ArrowLeft,
+  AlertCircle,
+  ArrowUpLeft,
   CalendarClock,
+  CheckCircle2,
   CreditCard,
   KeyRound,
-  Plus,
   UserPlus,
 } from 'lucide-react';
 import { useErp } from '../context/ErpContext';
-import { MONTHLY_SALES_SERIES, SALES_FUNNEL_DATA } from '../data/seedData';
 import { ROLE_DEFINITIONS } from '../data/sitemap';
+import { formatArabicDate } from '../config/branding';
 import {
-  canRoleAccessPath,
   formatCompactCurrency,
   formatCurrency,
-  formatNumber,
   getDashboardPermissions,
 } from '../utils/erpLogic';
+import { selectDashboardMetrics } from '../utils/selectors';
 import {
   AppleSection,
   MetricStrip,
@@ -38,312 +38,368 @@ import {
 export function DashboardView() {
   const {
     role,
+    todayIso,
+    businessSettings,
     navigate,
+    openModalWithContext,
     projects,
     units,
     customers,
+    followups,
+    reservations,
+    contracts,
     installments,
     receipts,
     banks,
+    bankTransactions,
+    accounts,
+    journals,
+    accountingPeriods,
+    vendors,
+    vendorInvoices,
     employees,
-    activities,
-    badges,
-    setActiveModal,
-    openModalWithContext,
+    budgets,
   } = useErp();
 
+  const perms = getDashboardPermissions(role);
   const roleDef = ROLE_DEFINITIONS[role];
-  const perms = useMemo(() => getDashboardPermissions(role), [role]);
 
-  const totalBankBalance = useMemo(() => banks.reduce((s, b) => s + b.balance, 0), [banks]);
-  const totalCollected = useMemo(
-    () => projects.reduce((s, p) => s + p.collectedRevenue, 0) + receipts.reduce((s, r) => s + r.amount, 0),
-    [projects, receipts]
+  const metrics = useMemo(
+    () =>
+      selectDashboardMetrics({
+        todayIso,
+        graceDays: businessSettings.graceDays || 0,
+        customers,
+        followups,
+        reservations,
+        contracts,
+        projects,
+        units,
+        installments,
+        receipts,
+        banks,
+        bankTxns: bankTransactions,
+        accounts,
+        journals,
+        periods: accountingPeriods,
+        vendors,
+        vendorInvoices,
+        employees,
+        budgets,
+      }),
+    [
+      accountingPeriods,
+      accounts,
+      bankTransactions,
+      banks,
+      budgets,
+      businessSettings.graceDays,
+      contracts,
+      customers,
+      employees,
+      followups,
+      installments,
+      journals,
+      projects,
+      receipts,
+      reservations,
+      todayIso,
+      units,
+      vendorInvoices,
+      vendors,
+    ]
   );
-  const totalSalesVolume = useMemo(
-    () => projects.reduce((s, p) => s + p.projectedRevenue * 0.72, 0),
-    [projects]
-  );
 
-  const inventoryStats = useMemo(() => {
-    const available = units.filter((u) => u.status === 'available').length;
-    const reserved = units.filter((u) => u.status === 'reserved').length;
-    const sold = units.filter((u) => u.status === 'sold').length;
-    return { available, reserved, sold, total: units.length };
-  }, [units]);
-
-  const overdueList = useMemo(
+  const overdueInstallments = useMemo(
     () =>
       installments
-        .filter((i) => i.status === 'overdue')
-        .sort((a, b) => b.amount - b.paidAmount - (a.amount - a.paidAmount)),
+        .filter((i) => (i.status === 'overdue' || (i.status === 'partial' && i.daysOverdue > 0)) && i.amount > i.paidAmount)
+        .sort((a, b) => b.daysOverdue - a.daysOverdue)
+        .slice(0, 5),
     [installments]
   );
 
-  const salesTeam = useMemo(
-    () => employees.filter((e) => e.salesAchieved > 0).sort((a, b) => b.salesAchieved - a.salesAchieved),
-    [employees]
+  const dueTodayInstallments = useMemo(
+    () => installments.filter((i) => i.status === 'due_today'),
+    [installments]
   );
-
-  const canSeeUnits = canRoleAccessPath(role, '/units');
 
   return (
     <div className="space-y-6">
+      {/* Header with dynamic date & role-aware quick actions */}
       <PageHeader
         title={`مرحباً، ${roleDef.userName}`}
-        subtitle={`لوحة التحكم التنفيذية · ${roleDef.name}${perms.isReadOnly ? ' · وضع الاطلاع والتدقيق فقط' : ''}`}
+        subtitle={`${roleDef.userTitle} · ${businessSettings.companyTradeName} · ${formatArabicDate(todayIso)}`}
         actions={
           <>
             {perms.showAddCustomer && (
               <PrimaryButton
                 icon={<UserPlus className="w-4 h-4" aria-hidden="true" />}
-                onClick={() => setActiveModal('add_customer')}
+                onClick={() => openModalWithContext('add_customer')}
               >
-                إضافة عميل
+                عميل جديد
               </PrimaryButton>
             )}
-            {perms.showRecordCollection &&
-              (perms.showAddCustomer ? (
-                <SecondaryButton
-                  icon={<CreditCard className="w-4 h-4" aria-hidden="true" />}
-                  onClick={() => setActiveModal('record_collection')}
-                >
-                  تسجيل تحصيل
-                </SecondaryButton>
-              ) : (
-                <PrimaryButton
-                  icon={<CreditCard className="w-4 h-4" aria-hidden="true" />}
-                  onClick={() => setActiveModal('record_collection')}
-                >
-                  تسجيل تحصيل
-                </PrimaryButton>
-              ))}
+            {perms.showRecordCollection && (
+              <PrimaryButton
+                icon={<CreditCard className="w-4 h-4" aria-hidden="true" />}
+                onClick={() => openModalWithContext('record_collection')}
+              >
+                تسجيل تحصيل
+              </PrimaryButton>
+            )}
+            {perms.showAddReservation && (
+              <SecondaryButton
+                icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
+                onClick={() => openModalWithContext('add_reservation')}
+              >
+                حجز وحدة
+              </SecondaryButton>
+            )}
+            {perms.isReadOnly && (
+              <span className="text-xs font-medium text-[#6E6E73] dark:text-[#98989D] px-3 py-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.06]">
+                وضع المراجعة · قراءة فقط
+              </span>
+            )}
           </>
         }
       />
 
-      {/* Primary KPI Strip — with real query-param deep links per sitemap */}
+      {/* Primary KPI Strip — 100% live from selectors */}
       <MetricStrip
         columns={4}
         items={[
           {
             label: 'إجمالي المبيعات التعاقدية',
-            value: formatCompactCurrency(totalSalesVolume),
-            sublabel: `${formatNumber(customers.length)} عميل مسجل · نمو +14.2%`,
+            value: formatCompactCurrency(metrics.totalSales),
+            sublabel: `${metrics.activeContractsCount} عقداً نشطاً · ${metrics.soldUnits} وحدة مباعة`,
             tone: 'accent',
-            onClick: () => navigate('/contracts?status=active'),
           },
           {
-            label: 'إجمالي التحصيلات المعتمدة',
-            value: formatCompactCurrency(totalCollected),
-            sublabel: `${formatNumber(receipts.length)} إيصال قبض · نسبة تحصيل 86.4%`,
+            label: 'إجمالي التحصيلات الفعلية',
+            value: formatCompactCurrency(metrics.totalCollected),
+            sublabel: `نسبة التحصيل من المستحق ${metrics.collectionRatePct}%`,
             tone: 'positive',
-            onClick: () => navigate(role === 'sales_rep' ? '/installments' : '/collections'),
           },
           {
-            label: 'المستحق اليوم',
-            value: `${formatNumber(badges.dueToday)} أقساط`,
-            sublabel: '300,000 ر.س · استحقاق 14 ديسمبر',
-            tone: 'warning',
-            onClick: () => navigate('/collection/today?window=today'),
+            label: 'الذمم المدينة (مطابقة 1102)',
+            value: formatCompactCurrency(metrics.receivablesTotal),
+            sublabel: `${metrics.overdueCount} قسطاً متأخراً (${formatCompactCurrency(metrics.overdueAmount)})`,
+            tone: metrics.overdueCount > 0 ? 'warning' : 'neutral',
           },
           {
-            label: 'المتأخرات القائمة',
-            value: `${formatNumber(badges.overdue)} قسط`,
-            sublabel: 'يتطلب متابعة وتحصيل فوري',
-            tone: 'danger',
-            onClick: () => navigate('/collection/overdue'),
+            label: 'مخزون الوحدات المتاحة',
+            value: `${metrics.availableUnits} / ${metrics.totalUnits}`,
+            sublabel: `${metrics.reservedUnits} محجوزة · ${metrics.soldUnits} مباعة`,
           },
         ]}
       />
 
-      {/* Role-Gated Financial Position (4 Cards) — Owner, GM, Accountant, Auditor ONLY */}
+      {/* Financial Position Strip (visible to Owner, GM, Accountant, Auditor) */}
       {perms.showFinancialPosition && (
-        <div className="space-y-2.5" data-testid="financial-position-section">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-              الموقف المالي
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate('/accounting')}
-              className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline flex items-center gap-1"
-            >
-              <span>لوحة الحسابات</span>
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
+        <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                المركز المالي اللحظي (مشتق من الأستاذ العام)
+              </h2>
+              <p className="text-xs text-[#6E6E73] dark:text-[#98989D]">
+                الأرصدة النقدية، الأصول، وصافي الربح محسوبة مباشرة من القيود المرحّلة
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#16A34A] dark:text-[#30D158]">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {metrics.isEquationBalanced && metrics.isTrialBalanced ? 'الميزانية متوازنة 100%' : 'مراجعة التوازن'}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/accounting/balance-sheet')}
+                className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline flex items-center gap-1"
+              >
+                <span>المركز المالي الكامل</span>
+                <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          <MetricStrip
-            columns={4}
-            items={[
-              {
-                label: 'السيولة النقدية بالبنوك',
-                value: formatCompactCurrency(totalBankBalance),
-                sublabel: `${banks.length} حسابات بنكية نشطة`,
-                onClick: () => navigate('/banks'),
-              },
-              {
-                label: 'الذمم المدينة (العملاء)',
-                value: formatCompactCurrency(48_600_000),
-                sublabel: 'مستحقات عقود قيد السداد',
-                onClick: () => navigate('/accounting/receivables'),
-              },
-              {
-                label: 'الذمم الدائنة (المقاولون)',
-                value: formatCompactCurrency(29_400_000),
-                sublabel: 'مستخلصات وفواتير جارية',
-                onClick: () => navigate('/accounting/payables'),
-              },
-              {
-                label: 'صافي الربح التشغيلي (YTD)',
-                value: formatCompactCurrency(45_800_000),
-                sublabel: 'هامش ربح 32.1% · قائمة الدخل',
-                tone: 'positive',
-                onClick: () => navigate('/accounting/income-statement'),
-              },
-            ]}
-          />
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-black/[0.05] dark:border-white/[0.07]">
+            <div>
+              <div className="text-xs text-[#6E6E73] dark:text-[#98989D]">السيولة في البنوك</div>
+              <div className="mt-1 text-lg font-semibold font-mono-num text-[#1D1D1F] dark:text-[#F5F5F7]">
+                {formatCompactCurrency(metrics.totalBankCash)}
+              </div>
+              <div className="text-[11px] text-[#86868B]">{banks.length} حسابات بنكية فعالة</div>
+            </div>
+            <div>
+              <div className="text-xs text-[#6E6E73] dark:text-[#98989D]">إجمالي الأصول</div>
+              <div className="mt-1 text-lg font-semibold font-mono-num text-[#1D1D1F] dark:text-[#F5F5F7]">
+                {formatCompactCurrency(metrics.totalAssets)}
+              </div>
+              <div className="text-[11px] text-[#86868B]">ذمم 1102: {formatCompactCurrency(metrics.glReceivables)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[#6E6E73] dark:text-[#98989D]">مستحقات المقاولين (2101)</div>
+              <div className="mt-1 text-lg font-semibold font-mono-num text-[#D97706] dark:text-[#FF9F0A]">
+                {formatCompactCurrency(metrics.payablesBalance)}
+              </div>
+              <div className="text-[11px] text-[#86868B]">التزامات الموردين القائمة</div>
+            </div>
+            <div>
+              <div className="text-xs text-[#6E6E73] dark:text-[#98989D]">صافي الربح التشغيلي</div>
+              <div
+                className={`mt-1 text-lg font-semibold font-mono-num ${
+                  metrics.netIncome >= 0 ? 'text-[#16A34A] dark:text-[#30D158]' : 'text-[#DC2626]'
+                }`}
+              >
+                {formatCompactCurrency(metrics.netIncome)}
+              </div>
+              <div className="text-[11px] text-[#86868B]">هامش صافي {metrics.netMarginPct}%</div>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Quick Actions Strip — includes "إضافة حجز" only for Owner, GM, Sales Manager, Sales Rep */}
-      <div className="flex items-center gap-2.5 flex-wrap">
-        <span className="text-xs font-medium text-[#6E6E73] dark:text-[#98989D] ml-1">
-          الإجراءات السريعة:
-        </span>
-        {perms.showAddReservation && (
-          <SecondaryButton
-            icon={<KeyRound className="w-3.5 h-3.5" aria-hidden="true" />}
-            onClick={() => setActiveModal('add_reservation')}
-          >
-            إضافة حجز
-          </SecondaryButton>
-        )}
-        {canSeeUnits && (
-          <SecondaryButton onClick={() => navigate('/unit-map')}>
-            مخطط الوحدات التفاعلي
-          </SecondaryButton>
-        )}
-        <SecondaryButton
-          icon={<CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />}
-          onClick={() => navigate('/followups')}
+      {/* Alerts & Immediate Operational Attention */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => navigate('/collection/today')}
+          className="text-right p-4 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-[#0071E3]/40 transition-colors flex items-start gap-3"
         >
-          المتابعات ({badges.followups})
-        </SecondaryButton>
-        <SecondaryButton onClick={() => navigate('/reports')}>
-          مركز التقارير
-        </SecondaryButton>
+          <CalendarClock className="w-5 h-5 text-[#0071E3] dark:text-[#0A84FF] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              أقساط مستحقة اليوم (<span className="font-mono-num">{metrics.dueTodayCount}</span>)
+            </div>
+            <div className="text-[11px] text-[#6E6E73] dark:text-[#98989D] mt-0.5 font-mono-num">
+              {formatCurrency(metrics.dueTodayAmount)} · {formatArabicDate(todayIso)}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/collection/overdue')}
+          className="text-right p-4 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-[#DC2626]/40 transition-colors flex items-start gap-3"
+        >
+          <AlertCircle className="w-5 h-5 text-[#DC2626] dark:text-[#FF453A] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              أقساط متأخرة (<span className="font-mono-num">{metrics.overdueCount}</span>)
+            </div>
+            <div className="text-[11px] text-[#6E6E73] dark:text-[#98989D] mt-0.5 font-mono-num">
+              إجمالي المتأخرات {formatCurrency(metrics.overdueAmount)}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/followups')}
+          className="text-right p-4 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-[#D97706]/40 transition-colors flex items-start gap-3"
+        >
+          <CalendarClock className="w-5 h-5 text-[#D97706] dark:text-[#FF9F0A] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              متابعات مفتوحة وحجوزات قريبة الانتهاء
+            </div>
+            <div className="text-[11px] text-[#6E6E73] dark:text-[#98989D] mt-0.5 font-mono-num">
+              {metrics.openFollowups} متابعة · {metrics.expiringReservationsCount} حجز خلال 3 أيام
+            </div>
+          </div>
+        </button>
       </div>
 
-      {/* Row 2: Sales & Collection Chart + Sales Funnel */}
+      {/* Main Analytics Row: Monthly Sales vs Collections + Live Funnel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <AppleSection
           className="lg:col-span-8"
-          title="أداء المبيعات والتحصيل"
-          subtitle="مقارنة شهرية بين المبيعات التعاقدية والتحصيل الفعلي (بالمليون ريال)"
-          action={
-            <button
-              type="button"
-              onClick={() => navigate('/sales')}
-              className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline"
-            >
-              التفاصيل
-            </button>
-          }
+          title="أداء المبيعات والتحصيل (آخر 6 أشهر)"
+          subtitle="مشتق مباشرة من العقود المبرمة وسندات القبض المرحّلة (مليون ر.س)"
         >
-          <div className="h-[270px] w-full" dir="ltr">
+          <div className="h-[260px] w-full" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={MONTHLY_SALES_SERIES} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0071E3" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#0071E3" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="colGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#16A34A" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#16A34A" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(142,142,147,0.18)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#86868B' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#86868B' }} axisLine={false} tickLine={false} unit="M" />
+              <BarChart data={metrics.monthlySeries} barGap={6}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(142,142,147,0.16)" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#86868B' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#86868B' }} axisLine={false} tickLine={false} width={38} />
                 <Tooltip
+                  cursor={{ fill: 'rgba(0,113,227,0.06)' }}
                   contentStyle={{
-                    borderRadius: '12px',
+                    borderRadius: 12,
                     border: '1px solid rgba(0,0,0,0.08)',
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
-                    fontSize: '12px',
+                    fontSize: 12,
                     direction: 'rtl',
                   }}
+                  formatter={(value: unknown, name: unknown) => [
+                    `${value}M ر.س`,
+                    name === 'sales' ? 'المبيعات التعاقدية' : 'التحصيلات الفعلية',
+                  ]}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="sales"
-                  name="المبيعات (مليون)"
-                  stroke="#0071E3"
-                  strokeWidth={2.2}
-                  fill="url(#salesGrad)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="collected"
-                  name="التحصيل (مليون)"
-                  stroke="#16A34A"
-                  strokeWidth={2}
-                  fill="url(#colGrad)"
-                />
-              </AreaChart>
+                <Bar dataKey="sales" name="sales" fill="#0071E3" radius={[6, 6, 0, 0]} maxBarSize={26} />
+                <Bar dataKey="collections" name="collections" fill="#34C759" radius={[6, 6, 0, 0]} maxBarSize={26} />
+              </BarChart>
             </ResponsiveContainer>
-          </div>
-          <div className="mt-3 pt-3 border-t border-black/[0.05] dark:border-white/[0.07] flex items-center justify-between text-xs text-[#6E6E73] dark:text-[#98989D]">
-            <span>المبيعات (ديسمبر): <strong className="font-mono-num text-[#1D1D1F] dark:text-[#F5F5F7]">34.9M ر.س</strong></span>
-            <span>التحصيل الفعلي: <strong className="font-mono-num text-[#16A34A] dark:text-[#30D158]">29.5M ر.س</strong></span>
           </div>
         </AppleSection>
 
         <AppleSection
           className="lg:col-span-4"
-          title="قمع المبيعات"
-          subtitle="معدل التحويل من عميل محتمل إلى عقد نهائي"
+          title="قمع التحويل البيعي"
+          subtitle="إحصاء حي من سجل العملاء والحجوزات والعقود"
+          action={
+            <button
+              type="button"
+              onClick={() => navigate('/leads')}
+              className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline"
+            >
+              لوحة الكانبان
+            </button>
+          }
         >
           <div className="space-y-4">
-            {SALES_FUNNEL_DATA.map((stage) => (
-              <div key={stage.stage} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">{stage.stage}</span>
-                  <span className="font-mono-num text-[#6E6E73] dark:text-[#98989D]">
-                    {stage.count} · {stage.rate}%
-                  </span>
+            {metrics.funnel.map((step, idx) => {
+              const base = Math.max(1, metrics.funnel[0].count);
+              const pct = Math.min(100, Math.round((step.count / base) * 100));
+              return (
+                <div key={step.stage}>
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">{step.stage}</span>
+                    <span className="font-mono-num text-[#6E6E73] dark:text-[#98989D]">
+                      {step.count} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: idx === 3 ? '#16A34A' : '#0071E3',
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 rounded-full bg-black/[0.05] dark:bg-white/[0.08] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#0071E3] dark:bg-[#0A84FF] transition-all duration-300"
-                    style={{ width: `${stage.rate}%` }}
-                  />
-                </div>
-                <div className="text-[11px] font-mono-num text-[#86868B]">
-                  {formatCompactCurrency(stage.value)}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </AppleSection>
       </div>
 
-      {/* Row 3: Top Overdue + Inventory Status */}
+      {/* Bottom Operational Row: Projects Portfolio + Overdue Priority / Top Reps */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <AppleSection
           className="lg:col-span-7"
-          title="أكبر المتأخرات"
-          subtitle="أقساط متجاوزة تاريخ الاستحقاق حسب الأولوية"
+          title="أداء المشروعات العقارية"
+          subtitle="نسبة المبيعات والإنجاز والمحصّل الفعلي لكل مشروع"
           noPadding
           action={
             <button
               type="button"
-              onClick={() => navigate('/collection/overdue')}
+              onClick={() => navigate('/projects')}
               className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline"
             >
-              عرض الكل ({badges.overdue})
+              كل المشروعات
             </button>
           }
         >
@@ -351,52 +407,36 @@ export function DashboardView() {
             <table className="w-full text-right text-sm">
               <thead>
                 <tr className="border-b border-black/[0.05] dark:border-white/[0.07] text-[11px] text-[#86868B]">
-                  <th className="py-3 px-5 font-medium">العميل / الوحدة</th>
-                  <th className="py-3 px-4 font-medium">أيام التأخير</th>
-                  <th className="py-3 px-4 font-medium text-left">المتبقي</th>
-                  {perms.showRecordCollection && <th className="py-3 px-5 font-medium text-left">إجراء</th>}
+                  <th className="py-3 px-5 font-medium">المشروع</th>
+                  <th className="py-3 px-3 font-medium">المباعة</th>
+                  <th className="py-3 px-3 font-medium">المتاحة</th>
+                  <th className="py-3 px-3 font-medium">الإنجاز</th>
+                  <th className="py-3 px-5 font-medium text-left">المحصّل</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
-                {overdueList.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
-                  >
+                {projects.map((p) => (
+                  <tr key={p.id} className="hover:bg-black/[0.02] dark:hover:bg-white/[0.03]">
                     <td className="py-3 px-5">
                       <button
                         type="button"
-                        onClick={() => navigate(`/customers/${item.customerId}`)}
-                        className="font-medium text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#0071E3] text-right block"
+                        onClick={() => navigate(`/projects/${p.id}`)}
+                        className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#0071E3] block text-right"
                       >
-                        {item.customerName}
+                        {p.name}
                       </button>
-                      <span className="text-xs text-[#6E6E73] dark:text-[#98989D] font-mono-num">
-                        {item.unitId} · {item.label}
-                      </span>
+                      <span className="text-[11px] text-[#86868B]">{p.city} · {p.district}</span>
                     </td>
-                    <td className="py-3 px-4">
-                      <StatusText label={`${item.daysOverdue} يوم`} tone="danger" />
+                    <td className="py-3 px-3 font-mono-num text-xs font-medium">
+                      {p.soldUnits} / {p.totalUnits}
                     </td>
-                    <td className="py-3 px-4 text-left font-mono-num font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                      {formatCurrency(item.amount - item.paidAmount)}
+                    <td className="py-3 px-3 font-mono-num text-xs text-[#16A34A] dark:text-[#30D158]">
+                      {p.availableUnits}
                     </td>
-                    {perms.showRecordCollection && (
-                      <td className="py-3 px-5 text-left">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openModalWithContext('record_collection', {
-                              customerId: item.customerId,
-                              unitId: item.unitId,
-                            })
-                          }
-                          className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline whitespace-nowrap"
-                        >
-                          تحصيل
-                        </button>
-                      </td>
-                    )}
+                    <td className="py-3 px-3 font-mono-num text-xs">{p.completionRate}%</td>
+                    <td className="py-3 px-5 text-left font-mono-num text-xs font-semibold">
+                      {formatCompactCurrency(p.collectedRevenue)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -406,172 +446,42 @@ export function DashboardView() {
 
         <AppleSection
           className="lg:col-span-5"
-          title="حالة المخزون العقاري"
-          subtitle="توزيع الوحدات حسب الحالة الفعلية"
-          action={
-            canSeeUnits ? (
-              <button
-                type="button"
-                onClick={() => navigate('/units')}
-                className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline"
-              >
-                قائمة الوحدات
-              </button>
-            ) : null
-          }
-        >
-          <div className="space-y-4">
-            {/* Segmented proportion bar */}
-            <div className="h-3 rounded-full overflow-hidden flex bg-black/[0.06] dark:bg-white/[0.08]">
-              <div
-                className="bg-[#16A34A] h-full"
-                style={{ width: `${(inventoryStats.available / inventoryStats.total) * 100}%` }}
-                title="متاح"
-              />
-              <div
-                className="bg-[#D97706] h-full"
-                style={{ width: `${(inventoryStats.reserved / inventoryStats.total) * 100}%` }}
-                title="محجوز"
-              />
-              <div
-                className="bg-[#0071E3] h-full"
-                style={{ width: `${(inventoryStats.sold / inventoryStats.total) * 100}%` }}
-                title="مباع"
-              />
-            </div>
-
-            <div className="divide-y divide-black/[0.05] dark:divide-white/[0.07]">
-              {[
-                { label: 'وحدات متاحة للبيع', count: inventoryStats.available, status: 'available', tone: 'positive' as const },
-                { label: 'وحدات محجوزة مؤقتاً', count: inventoryStats.reserved, status: 'reserved', tone: 'warning' as const },
-                { label: 'وحدات مباعة ومتعاقد عليها', count: inventoryStats.sold, status: 'sold', tone: 'accent' as const },
-              ].map((row) => (
-                <div key={row.status} className="py-3 flex items-center justify-between gap-3">
-                  <div>
-                    <StatusText label={row.label} tone={row.tone} />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono-num text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                      {row.count}
-                    </span>
-                    {canSeeUnits && (
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/units?status=${row.status}`)}
-                        className="text-xs text-[#0071E3] dark:text-[#0A84FF] hover:underline"
-                      >
-                        تصفية
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </AppleSection>
-      </div>
-
-      {/* Row 4: Projects Performance + Sales Team Performance + Recent Activities */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <AppleSection
-          className="lg:col-span-5"
-          title="أداء المشروعات"
-          subtitle="نسب البيع والإنجاز عبر المحفظة العقارية"
-          action={
-            canSeeUnits ? (
-              <button
-                type="button"
-                onClick={() => navigate('/projects')}
-                className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline"
-              >
-                كل المشروعات
-              </button>
-            ) : null
-          }
-        >
-          <div className="space-y-4">
-            {projects.slice(0, 5).map((p) => {
-              const soldPct = Math.round((p.soldUnits / p.totalUnits) * 100);
-              return (
-                <div key={p.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    {canSeeUnits ? (
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/projects/${p.id}`)}
-                        className="font-medium text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#0071E3] truncate"
-                      >
-                        {p.name}
-                      </button>
-                    ) : (
-                      <span className="font-medium text-[#1D1D1F] dark:text-[#F5F5F7] truncate">{p.name}</span>
-                    )}
-                    <span className="font-mono-num text-[#6E6E73] dark:text-[#98989D] shrink-0">
-                      مباع {soldPct}% · إنجاز {p.completionRate}%
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7]"
-                      style={{ width: `${soldPct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </AppleSection>
-
-        <AppleSection
-          className="lg:col-span-3"
-          title="أداء فريق المبيعات"
-          subtitle="أعلى المستشارين مبيعاً"
-        >
-          <div className="divide-y divide-black/[0.05] dark:divide-white/[0.07]">
-            {salesTeam.map((emp) => (
-              <div key={emp.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] truncate">
-                    {emp.name}
-                  </div>
-                  <div className="text-[11px] text-[#6E6E73] dark:text-[#98989D] font-mono-num">
-                    {emp.dealsClosed} صفقة مغلقة
-                  </div>
-                </div>
-                <div className="font-mono-num text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] shrink-0">
-                  {formatCompactCurrency(emp.salesAchieved)}
-                </div>
-              </div>
-            ))}
-          </div>
-        </AppleSection>
-
-        <AppleSection
-          className="lg:col-span-4"
-          title="آخر النشاطات"
-          subtitle="أحدث الحركات في النظام"
+          title={overdueInstallments.length > 0 ? 'أولوية التحصيل والمتأخرات' : 'أقساط مستحقة اليوم'}
+          subtitle="مرتبة حسب أيام التأخير أو الاستحقاق الفوري"
+          noPadding
           action={
             <button
               type="button"
-              onClick={() => navigate('/activity')}
+              onClick={() => navigate('/collection/overdue')}
               className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline"
             >
-              السجل الكامل
+              عرض الكل
             </button>
           }
         >
           <div className="divide-y divide-black/[0.05] dark:divide-white/[0.07]">
-            {activities.slice(0, 5).map((act) => (
-              <div key={act.id} className="py-2.5 first:pt-0 last:pb-0">
-                <div className="text-xs text-[#1D1D1F] dark:text-[#F5F5F7] leading-snug">
-                  {act.action}
+            {(overdueInstallments.length > 0 ? overdueInstallments : dueTodayInstallments.slice(0, 5)).map((ins) => (
+              <div key={ins.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/customers/${ins.customerId}`)}
+                    className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#0071E3] truncate block"
+                  >
+                    {ins.customerName}
+                  </button>
+                  <div className="text-[11px] text-[#86868B] truncate">
+                    {ins.label} · استحقاق <span className="font-mono-num">{ins.dueDate}</span>
+                  </div>
                 </div>
-                <div className="mt-1 text-[11px] text-[#6E6E73] dark:text-[#98989D] flex items-center gap-1.5 flex-wrap">
-                  <span>{act.actor}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-num">{act.entityRef}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-num">{act.timestamp.slice(5)}</span>
+                <div className="text-left shrink-0">
+                  <div className="font-mono-num text-xs font-semibold text-[#DC2626] dark:text-[#FF453A]">
+                    {formatCurrency(ins.amount - ins.paidAmount)}
+                  </div>
+                  <StatusText
+                    label={ins.daysOverdue > 0 ? `متأخر ${ins.daysOverdue} يوم` : 'مستحق اليوم'}
+                    tone={ins.daysOverdue > 0 ? 'danger' : 'warning'}
+                  />
                 </div>
               </div>
             ))}

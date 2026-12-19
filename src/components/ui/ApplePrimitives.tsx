@@ -300,20 +300,168 @@ export function SecondaryButton({
   onClick,
   icon,
   type = 'button',
+  disabled = false,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   icon?: React.ReactNode;
   type?: 'button' | 'submit';
+  disabled?: boolean;
 }) {
   return (
     <button
       type={type}
+      disabled={disabled}
       onClick={onClick}
-      className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12] active:scale-[0.99] text-[#1D1D1F] dark:text-[#F5F5F7] text-xs sm:text-[13px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+      className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12] active:scale-[0.99] disabled:opacity-50 text-[#1D1D1F] dark:text-[#F5F5F7] text-xs sm:text-[13px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
     >
       {icon}
       <span>{children}</span>
     </button>
+  );
+}
+
+export function AppleCard({
+  children,
+  className = '',
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`bg-white dark:bg-[#1C1C1E] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function AppleKpiCard({
+  label,
+  value,
+  hint,
+  tone = 'neutral',
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: 'neutral' | 'blue' | 'green' | 'amber' | 'red';
+}) {
+  const toneClass: Record<typeof tone, string> = {
+    neutral: 'text-[#1D1D1F] dark:text-[#F5F5F7]',
+    blue: 'text-[#0071E3] dark:text-[#0A84FF]',
+    green: 'text-[#16A34A] dark:text-[#30D158]',
+    amber: 'text-[#D97706] dark:text-[#FF9F0A]',
+    red: 'text-[#DC2626] dark:text-[#FF453A]',
+  };
+  return (
+    <AppleCard className="p-4 sm:p-5">
+      <div className="text-xs font-medium text-[#6E6E73] dark:text-[#98989D]">{label}</div>
+      <div className={`mt-2 text-xl sm:text-2xl font-semibold tracking-tight font-mono-num ${toneClass[tone]}`}>
+        {value}
+      </div>
+      {hint && (
+        <div className="mt-1 text-[11px] text-[#86868B] dark:text-[#8E8E93] tabular-nums">{hint}</div>
+      )}
+    </AppleCard>
+  );
+}
+
+export function AppleButton({
+  children,
+  onClick,
+  variant = 'primary',
+  size = 'md',
+  type = 'button',
+  disabled = false,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  variant?: 'primary' | 'secondary' | 'ghost';
+  size?: 'sm' | 'md';
+  type?: 'button' | 'submit';
+  disabled?: boolean;
+}) {
+  const sizeClass = size === 'sm' ? 'h-8 px-3 text-xs rounded-lg' : 'h-9 px-4 text-xs sm:text-[13px] rounded-xl';
+  const variantClass =
+    variant === 'primary'
+      ? 'bg-[#0071E3] hover:bg-[#0077ED] text-white'
+      : variant === 'secondary'
+      ? 'bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12] text-[#1D1D1F] dark:text-[#F5F5F7]'
+      : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-[#0071E3] dark:text-[#0A84FF]';
+  return (
+    <button
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+      className={`inline-flex items-center justify-center gap-1.5 font-medium transition-all duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] ${sizeClass} ${variantClass}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Badge({
+  children,
+  tone = 'neutral',
+}: {
+  children: React.ReactNode;
+  tone?: 'neutral' | 'blue' | 'green' | 'amber' | 'red';
+}) {
+  const map: Record<typeof tone, string> = {
+    neutral: 'bg-black/[0.05] text-[#6E6E73] dark:bg-white/[0.08] dark:text-[#98989D]',
+    blue: 'bg-[#0071E3]/10 text-[#0071E3] dark:bg-[#0A84FF]/15 dark:text-[#0A84FF]',
+    green: 'bg-[#16A34A]/10 text-[#15803D] dark:bg-[#30D158]/15 dark:text-[#30D158]',
+    amber: 'bg-[#D97706]/10 text-[#B45309] dark:bg-[#FF9F0A]/15 dark:text-[#FF9F0A]',
+    red: 'bg-[#DC2626]/10 text-[#DC2626] dark:bg-[#FF453A]/15 dark:text-[#FF453A]',
+  };
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap ${map[tone]}`}>
+      {children}
+    </span>
+  );
+}
+
+export function DataTable({
+  headers,
+  rows,
+}: {
+  headers: string[];
+  rows: React.ReactNode[][];
+}) {
+  return (
+    <AppleCard className="overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-right border-collapse">
+          <thead>
+            <tr className="border-b border-black/[0.06] dark:border-white/[0.08] bg-[#F5F5F7]/70 dark:bg-white/[0.03]">
+              {headers.map((h, i) => (
+                <th
+                  key={`${h}-${i}`}
+                  className="px-4 py-3 text-[11px] font-semibold text-[#6E6E73] dark:text-[#98989D] whitespace-nowrap"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+            {rows.map((cells, rIdx) => (
+              <tr
+                key={rIdx}
+                className="hover:bg-black/[0.015] dark:hover:bg-white/[0.025] transition-colors"
+              >
+                {cells.map((cell, cIdx) => (
+                  <td key={cIdx} className="px-4 py-3 align-middle whitespace-nowrap">
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </AppleCard>
   );
 }

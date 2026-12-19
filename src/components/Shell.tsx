@@ -1,25 +1,48 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import {
+  BarChart3,
+  BookOpen,
+  Briefcase,
   Building2,
+  Check,
   ChevronDown,
   ChevronLeft,
   FileText,
   Home,
+  Landmark,
+  LayoutDashboard,
   LayoutGrid,
   Menu,
   Moon,
+  Package,
+  PieChart,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
   Users,
   Wallet,
   X,
-  Check,
 } from 'lucide-react';
 import { useErp } from '../context/ErpContext';
+import { BRANDING } from '../config/branding';
 import { NAV_GROUPS, ROLE_DEFINITIONS, ROLE_ORDER, SITEMAP_ROUTES } from '../data/sitemap';
 import { getMobileNavForRole, getRoutesForRole } from '../utils/erpLogic';
 import { NavGroupId, RoleId } from '../types/erp';
+
+const GROUP_ICONS: Record<NavGroupId, React.ComponentType<{ className?: string }>> = {
+  main: LayoutDashboard,
+  crm: Users,
+  sales: Briefcase,
+  projects: Building2,
+  collections: Wallet,
+  banks: Landmark,
+  accounting: BookOpen,
+  costing: PieChart,
+  operations: Package,
+  reports: BarChart3,
+  admin: ShieldCheck,
+};
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const {
@@ -30,6 +53,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     theme,
     toggleTheme,
     badges,
+    businessSettings,
     setSpotlightOpen,
     toastMessage,
     user,
@@ -39,6 +63,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const roleMenuRef = useRef<HTMLDivElement>(null);
+
+  const brandName = businessSettings.companyTradeName || BRANDING.tradeName;
 
   useEffect(() => {
     const onOutsideClick = (e: MouseEvent) => {
@@ -65,19 +91,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return groups;
   }, [visibleRoutes]);
 
-  // Compute clean breadcrumb for Top Bar
   const breadcrumb = useMemo(() => {
-    if (pathname === '/') return { group: 'ضفاف الخليج', page: 'الرئيسية' };
+    if (pathname === '/') return { group: brandName, page: 'الرئيسية' };
     if (pathname.startsWith('/customers/')) return { group: 'العملاء · CRM', page: `ملف العميل ${pathname.split('/')[2]}` };
     if (pathname.startsWith('/projects/')) return { group: 'المشروعات والوحدات', page: `تفاصيل المشروع ${pathname.split('/')[2]}` };
     if (pathname.startsWith('/units/')) return { group: 'المشروعات والوحدات', page: `وحدة ${pathname.split('/')[2]}` };
     if (pathname.startsWith('/receipts/')) return { group: 'التحصيل', page: `إيصال ${pathname.split('/')[2]}` };
 
     const route = SITEMAP_ROUTES.find((r) => r.path === pathname);
-    if (!route) return { group: 'ضفاف الخليج', page: 'الإعدادات' };
+    if (!route) return { group: brandName, page: 'الإعدادات' };
     const grp = NAV_GROUPS.find((g) => g.id === route.group);
-    return { group: grp?.label || 'ضفاف الخليج', page: route.label };
-  }, [pathname]);
+    return { group: grp?.label || brandName, page: route.label };
+  }, [brandName, pathname]);
 
   const toggleGroup = (groupId: string) => {
     setCollapsedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
@@ -95,7 +120,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full">
-      {/* Brand header — single clean line */}
+      {/* Brand header — VORTX Real Estate ERP */}
       <div className="h-14 px-5 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
         <button
           type="button"
@@ -106,7 +131,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Building2 className="w-4 h-4" aria-hidden="true" />
           </span>
           <span className="text-[15px] font-semibold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] whitespace-nowrap">
-            ضفاف الخليج
+            {brandName}
           </span>
         </button>
 
@@ -120,11 +145,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </button>
       </div>
 
-      {/* Scrollable Navigation Groups */}
-      <nav aria-label="القائمة الرئيسية" className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+      {/* Scrollable Navigation Groups with crisp section icons */}
+      <nav aria-label="القائمة الرئيسية" className="flex-1 overflow-y-auto px-3 py-3 space-y-3.5">
         {groupedNav.map((grp) => {
           const isCollapsed = !!collapsedGroups[grp.id];
           const isSingleMain = grp.id === 'main' || grp.id === 'reports';
+          const SectionIcon = GROUP_ICONS[grp.id];
 
           return (
             <div key={grp.id}>
@@ -133,18 +159,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => toggleGroup(grp.id)}
                   aria-expanded={!isCollapsed}
-                  className="w-full px-2.5 py-1 flex items-center justify-between text-[11px] font-medium text-[#86868B] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors"
+                  className="group w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold text-[#6E6E73] dark:text-[#98989D] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors rounded-lg"
                 >
-                  <span>{grp.label}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <SectionIcon
+                      className="w-3.5 h-3.5 shrink-0 text-[#86868B] group-hover:text-[#0071E3] dark:group-hover:text-[#0A84FF] transition-colors"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{grp.label}</span>
+                  </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-150 ${isCollapsed ? 'rotate-90' : ''}`}
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${isCollapsed ? 'rotate-90' : ''}`}
                     aria-hidden="true"
                   />
                 </button>
               )}
 
               {!isCollapsed && (
-                <ul className="mt-1 space-y-0.5">
+                <ul className="mt-0.5 space-y-0.5">
                   {grp.items.map((item) => {
                     const active = isRouteActive(item.path);
                     const badgeVal = item.badgeKey ? badges[item.badgeKey] : undefined;
@@ -160,7 +192,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
                               : 'text-[#1D1D1F]/85 dark:text-[#F5F5F7]/85 hover:bg-black/[0.045] dark:hover:bg-white/[0.07]'
                           }`}
                         >
-                          <span className="truncate">{item.label}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            {isSingleMain && (
+                              <SectionIcon
+                                className={`w-4 h-4 shrink-0 ${
+                                  active ? 'text-white' : 'text-[#6E6E73] dark:text-[#98989D]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="truncate">{item.label}</span>
+                          </span>
                           {badgeVal !== undefined && badgeVal > 0 && (
                             <span
                               className={`font-mono-num text-[11px] font-medium shrink-0 ${
@@ -185,7 +227,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {/* Bottom User Card — opens /settings for all roles per sitemap */}
+      {/* Bottom User Card — opens /settings for all roles */}
       <div className="p-3 border-t border-black/[0.06] dark:border-white/[0.08] shrink-0">
         <button
           type="button"
@@ -251,7 +293,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Apple Toolbar — single row */}
         <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 bg-[#F5F5F7]/85 dark:bg-black/80 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-4">
-          {/* Zone 1: Menu Trigger + Breadcrumb */}
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -272,7 +313,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* Zone 2: Quick Spotlight Search */}
           <button
             type="button"
             onClick={() => setSpotlightOpen(true)}
@@ -288,7 +328,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </kbd>
           </button>
 
-          {/* Zone 3: Theme Toggle + Role Switcher */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -308,7 +347,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </button>
 
-            {/* Role Switcher Dropdown (Matches Sitemap's top user role switcher) */}
             <div className="relative" ref={roleMenuRef}>
               <button
                 type="button"
@@ -333,7 +371,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       تبديل الدور والصلاحيات
                     </div>
                     <div className="text-[11px] text-[#6E6E73] dark:text-[#98989D] mt-0.5">
-                      يعكس القائمة والإجراءات المتاحة فوراً
+                      وضع العرض: تبديل الدور للتجربة · يطبّق الصلاحيات فوراً
                     </div>
                   </div>
                   <div className="py-1">
