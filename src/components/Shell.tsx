@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Briefcase,
   Building2,
@@ -9,6 +10,7 @@ import {
   ChevronLeft,
   FileText,
   Home,
+  Info,
   Landmark,
   LayoutDashboard,
   LayoutGrid,
@@ -61,8 +63,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
+  const [introNotifOpen, setIntroNotifOpen] = useState(() => {
+    try {
+      return window.sessionStorage.getItem('vortx_intro_notif_dismissed') !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const roleMenuRef = useRef<HTMLDivElement>(null);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
 
   const brandName = businessSettings.companyTradeName || BRANDING.tradeName;
 
@@ -71,10 +82,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
       if (roleMenuRef.current && !roleMenuRef.current.contains(e.target as Node)) {
         setRoleMenuOpen(false);
       }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(e.target as Node)) {
+        setNotifMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', onOutsideClick);
     return () => document.removeEventListener('mousedown', onOutsideClick);
   }, []);
+
+  useEffect(() => {
+    if (!introNotifOpen) return;
+    const t = window.setTimeout(() => {
+      setIntroNotifOpen(false);
+    }, 8000);
+    return () => window.clearTimeout(t);
+  }, [introNotifOpen]);
+
+  const dismissIntroNotif = () => {
+    setIntroNotifOpen(false);
+    try {
+      window.sessionStorage.setItem('vortx_intro_notif_dismissed', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const totalNotifCount = badges.dueToday + badges.overdue + badges.reconciliation;
 
   const visibleRoutes = useMemo(() => getRoutesForRole(role), [role]);
   const roleDef = ROLE_DEFINITIONS[role];
@@ -347,6 +380,96 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </button>
 
+            <div className="relative" ref={notifMenuRef}>
+              <button
+                type="button"
+                onClick={() => setNotifMenuOpen((prev) => !prev)}
+                aria-haspopup="dialog"
+                aria-expanded={notifMenuOpen}
+                aria-label="الإشعارات ومعلومات النظام"
+                className="relative p-2 rounded-xl text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                <Bell className="w-4 h-4" />
+                {totalNotifCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0071E3] ring-2 ring-[#F5F5F7] dark:ring-black" />
+                )}
+              </button>
+
+              {notifMenuOpen && (
+                <div
+                  role="dialog"
+                  aria-label="الإشعارات ومعلومات النظام"
+                  className="absolute left-0 mt-2 w-80 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] shadow-xl overflow-hidden z-50"
+                >
+                  <div className="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                      الإشعارات ومعلومات النظام
+                    </span>
+                    <span className="font-mono-num text-[11px] text-[#0071E3] dark:text-[#0A84FF] font-semibold">
+                      {BRANDING.shortName} ERP
+                    </span>
+                  </div>
+
+                  <div className="p-3 space-y-2 max-h-72 overflow-y-auto">
+                    <div className="p-3 rounded-xl bg-[#0071E3]/8 dark:bg-[#0A84FF]/12 border border-[#0071E3]/15 dark:border-[#0A84FF]/20 space-y-1">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0071E3] dark:text-[#0A84FF]">
+                        <Info className="w-3.5 h-3.5 shrink-0" />
+                        <span>{brandName}</span>
+                      </div>
+                      <p className="text-[11px] text-[#1D1D1F]/80 dark:text-[#F5F5F7]/80 leading-relaxed">
+                        {BRANDING.tagline}
+                      </p>
+                      <div className="text-[11px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] pt-0.5">
+                        {BRANDING.developerCredit}
+                      </div>
+                    </div>
+
+                    {badges.dueToday > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigate('/collection/today');
+                          setNotifMenuOpen(false);
+                        }}
+                        className="w-full p-2.5 rounded-xl bg-[#F5F5F7] dark:bg-white/[0.04] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] flex items-center justify-between text-xs text-right transition-colors"
+                      >
+                        <span>أقساط مستحقة اليوم</span>
+                        <span className="font-mono-num font-semibold text-[#0071E3]">{badges.dueToday}</span>
+                      </button>
+                    )}
+
+                    {badges.overdue > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigate('/collection/overdue');
+                          setNotifMenuOpen(false);
+                        }}
+                        className="w-full p-2.5 rounded-xl bg-[#F5F5F7] dark:bg-white/[0.04] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] flex items-center justify-between text-xs text-right transition-colors"
+                      >
+                        <span>أقساط متأخرة تحتاج متابعة</span>
+                        <span className="font-mono-num font-semibold text-[#DC2626] dark:text-[#FF453A]">{badges.overdue}</span>
+                      </button>
+                    )}
+
+                    {badges.reconciliation > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigate('/banks/reconciliation');
+                          setNotifMenuOpen(false);
+                        }}
+                        className="w-full p-2.5 rounded-xl bg-[#F5F5F7] dark:bg-white/[0.04] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] flex items-center justify-between text-xs text-right transition-colors"
+                      >
+                        <span>حركات بنكية بانتظار المطابقة</span>
+                        <span className="font-mono-num font-semibold text-[#D97706] dark:text-[#FF9F0A]">{badges.reconciliation}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="relative" ref={roleMenuRef}>
               <button
                 type="button"
@@ -416,9 +539,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Main Scrollable Viewport */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
-          {children}
+        {/* Main Scrollable Viewport + Global Page Footer */}
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 flex flex-col">
+          <div className="flex-1">{children}</div>
+
+          <footer className="mt-10 pt-5 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">{brandName}</span>
+              <span aria-hidden="true">·</span>
+              <span>{BRANDING.tagline}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span>{BRANDING.developerCredit}</span>
+            </div>
+          </footer>
         </main>
       </div>
 
@@ -447,6 +581,40 @@ export function Shell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+
+      {/* Developer & System Info Toast Notification */}
+      {introNotifOpen && !toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 lg:bottom-6 left-4 right-4 sm:right-auto sm:w-96 z-40 p-3.5 rounded-2xl bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.12] shadow-xl flex items-start justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#0071E3]/10 text-[#0071E3] dark:text-[#0A84FF] flex items-center justify-center shrink-0">
+              <Info className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 text-right">
+              <div className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                {brandName} — {BRANDING.shortName} ERP
+              </div>
+              <div className="text-[11px] text-[#6E6E73] dark:text-[#98989D] mt-0.5 leading-relaxed">
+                {BRANDING.tagline}
+              </div>
+              <div className="text-[11px] font-semibold text-[#0071E3] dark:text-[#0A84FF] mt-1">
+                {BRANDING.developerCredit}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissIntroNotif}
+            aria-label="إغلاق الإشعار"
+            className="p-1 rounded-lg text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Subtle Apple Toast Notification */}
       {toastMessage && (

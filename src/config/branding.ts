@@ -12,6 +12,8 @@ export const BRANDING = {
   commercialRegister: '1010948215',
   taxCard: '310492817400003',
   address: 'الرياض · طريق الملك فهد · برج فورتكس للأعمال',
+  developerName: 'VORTX DEV',
+  developerCredit: 'تم التطوير بواسطة VORTX DEV',
   storagePrefix: 'vortx_erp_v1_',
   legacyStoragePrefix: 'difaf_erp_v1_',
   defaultDemoDate: '2026-12-14',
